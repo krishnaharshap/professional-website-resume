@@ -12,6 +12,10 @@ const HOST_POLICY: Record<string, number[]> = {
 
 const DEFAULT_OK = (status: number) => status >= 200 && status < 400;
 
+// 429 means the host throttled us, not that the link is rotten. Record it as an
+// annotation so it stays visible, but don't fail the weekly run on it.
+const RATE_LIMITED = 429;
+
 test.describe("external links @links", () => {
   test("every external href resolves under its host policy", async ({ page, request }) => {
     test.setTimeout(120_000);
@@ -36,6 +40,10 @@ test.describe("external links @links", () => {
           maxRedirects: 5,
         });
         const status = response.status();
+        if (status === RATE_LIMITED) {
+          test.info().annotations.push({ type: "rate-limited", description: `${href} -> HTTP 429` });
+          continue;
+        }
         const ok = allowed ? allowed.includes(status) : DEFAULT_OK(status);
         if (!ok) failures.push(`${href} -> HTTP ${status}`);
       } catch (error) {
